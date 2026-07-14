@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Sparkles, Check, Pencil, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
+import { ArrowLeft } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ChannelBadge } from "@/components/inbox/channel-badge";
 import { StatusBadge } from "@/components/inbox/status-badge";
 import { StarRating } from "@/components/inbox/star-rating";
+import { ReplyPanel } from "@/components/inbox/reply-panel";
 import { getMessageById } from "@/lib/data/messages";
+import { getLatestReply } from "@/lib/data/replies";
 import { formatDateTime } from "@/lib/format";
 import { CHANNEL_LABELS } from "@/lib/types";
 
@@ -29,8 +29,9 @@ export default async function MessageDetailPage({
 }) {
   const { messageId } = await params;
   const message = await getMessageById(messageId);
-
   if (!message) notFound();
+
+  const reply = await getLatestReply(messageId);
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -73,41 +74,7 @@ export default async function MessageDetailPage({
         </CardContent>
       </Card>
 
-      {/* Suggested reply — placeholder, wired up in Step 2 */}
-      <Card className="border-dashed">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4 text-primary" aria-hidden />
-            Suggested reply
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Textarea
-            disabled
-            rows={4}
-            placeholder="An on-brand reply will be generated here…"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              <Button disabled size="sm">
-                <Check className="size-4" aria-hidden />
-                Approve &amp; send
-              </Button>
-              <Button disabled size="sm" variant="outline">
-                <Pencil className="size-4" aria-hidden />
-                Edit
-              </Button>
-              <Button disabled size="sm" variant="ghost">
-                <X className="size-4" aria-hidden />
-                Reject
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              AI drafting arrives in Step 2.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <ReplyPanel message={message} initialReply={reply} />
     </div>
   );
 }

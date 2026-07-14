@@ -165,13 +165,15 @@ BUGLOG.md   .env.example
   detail, brand-voice form persisted to DB. Channel adapters: types + mock.
   ✅ Test: `npm run build` clean; health green via curl; throw a deliberate
   error and see it appear in /dev/logs.
-- [ ] **Step 2 — AI brain.** `POST /api/ai/generate-reply`: message + voice
-  profile → Claude (tool-use structured output) → `{reply, confidence,
-  flags[]}`, zod + one retry; final failure → `needs_human` + log.
-  `do_not_say` filter on output. Approve/Edit/Reject buttons (send = mock
-  status change). info-log per generation: model, input length, latency,
-  confidence → visible in /dev/logs. ✅ Test: 5 messages with different
-  tones; one deliberately broken input to see retry + needs_human.
+- [x] **Step 2 — AI brain.** `POST /api/ai/generate-reply`: message + voice
+  profile → Claude (structured output via `messages.parse` + zodOutputFormat)
+  → `{reply, confidence, flags[]}`, zod + one retry; final failure →
+  `needs_human` + log. `do_not_say` filter on output. Approve/Edit/Reject
+  wired (send = MockAdapter). Model routing: sensitive/long →
+  `claude-opus-4-8`, simple → `claude-haiku-4-5`. Per-generation info-log
+  (model, input chars, latency, confidence, flags) in /dev/logs.
+  Timeout 20s + SDK retry for network errors. Prompt-injection wall around
+  customer content. Dev-only `simulateInvalid` hook tests retry+needs_human.
 - [ ] **Step 3 — Live channels (Google first, Meta behind flag).** Google
   adapter live: OAuth + auto-refresh + idempotent cron polling + real send.
   Meta webhook with signature verify; IG/WA stay `mock` until App Review;

@@ -42,6 +42,47 @@ export async function listMessages(): Promise<Message[]> {
   return (data as MessageRow[]).map(toMessage);
 }
 
+/** Internal row incl. tenant/channel plumbing — server-side workflows only. */
+export interface MessageInternal extends Message {
+  businessId: string;
+  channelAccountId: string;
+  externalId: string;
+}
+
+export async function getMessageInternal(
+  id: string,
+): Promise<MessageInternal | null> {
+  const db = createServiceClient();
+  const { data, error } = await db
+    .from("messages")
+    .select(`${COLS}, business_id, channel_account_id, external_id`)
+    .eq("id", id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(`getMessageInternal: ${error.message}`);
+  if (!data) return null;
+  const row = data as MessageRow & {
+    business_id: string;
+    channel_account_id: string;
+    external_id: string;
+  };
+  return {
+    ...toMessage(row),
+    businessId: row.business_id,
+    channelAccountId: row.channel_account_id,
+    externalId: row.external_id,
+  };
+}
+
+export async function updateMessageStatus(
+  id: string,
+  status: Message["status"],
+): Promise<void> {
+  const db = createServiceClient();
+  const { error } = await db.from("messages").update({ status }).eq("id", id);
+  if (error) throw new Error(`updateMessageStatus: ${error.message}`);
+}
+
 export async function getMessageById(id: string): Promise<Message | null> {
   const db = createServiceClient();
   const { data, error } = await db
