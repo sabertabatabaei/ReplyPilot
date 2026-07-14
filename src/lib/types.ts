@@ -11,7 +11,8 @@ export type MessageStatus =
   | "drafted"
   | "approved"
   | "sent"
-  | "ignored";
+  | "ignored"
+  | "needs_human";
 
 export interface Message {
   id: string;
@@ -46,6 +47,7 @@ export const STATUSES: MessageStatus[] = [
   "approved",
   "sent",
   "ignored",
+  "needs_human",
 ];
 
 export const CHANNEL_LABELS: Record<Channel, string> = {
@@ -60,4 +62,5 @@ export const STATUS_LABELS: Record<MessageStatus, string> = {
   approved: "Approved",
   sent: "Sent",
   ignored: "Ignored",
+  needs_human: "Needs human",
 };

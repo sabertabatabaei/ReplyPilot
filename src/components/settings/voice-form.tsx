@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,18 +13,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { saveVoiceAction } from "@/app/(dashboard)/settings/voice/actions";
+import type { BrandVoiceProfile } from "@/lib/types";
 
-export function VoiceForm() {
-  const [tone, setTone] = useState(
-    "Warm, friendly and professional. We speak like a real person, thank customers sincerely, and keep replies short.",
-  );
+export function VoiceForm({ initial }: { initial: BrandVoiceProfile | null }) {
+  const [tone, setTone] = useState(initial?.toneDescription ?? "");
   const [sampleReplies, setSampleReplies] = useState<string[]>([
-    "Thank you so much for the kind words, Emily! We can't wait to welcome you back this weekend. ☕",
-    "We're really sorry to hear about your experience — that's not the standard we hold ourselves to. Please DM us your order number so we can make it right.",
-    "",
+    initial?.sampleReplies?.[0] ?? "",
+    initial?.sampleReplies?.[1] ?? "",
+    initial?.sampleReplies?.[2] ?? "",
   ]);
-  const [signature, setSignature] = useState("— The team at Bloom Café");
-  const [doNotSay, setDoNotSay] = useState("cheap, guarantee, no problem");
+  const [signature, setSignature] = useState(initial?.signature ?? "");
+  const [doNotSay, setDoNotSay] = useState(
+    (initial?.doNotSay ?? []).join(", "),
+  );
+  const [isPending, startTransition] = useTransition();
 
   function updateSample(index: number, value: string) {
     setSampleReplies((prev) =>
@@ -34,9 +37,19 @@ export function VoiceForm() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // Step 1: no persistence yet — just confirm locally.
-    toast.success("Brand voice saved", {
-      description: "Saved locally for now. Persistence lands in Step 2.",
+    startTransition(async () => {
+      const result = await saveVoiceAction({
+        toneDescription: tone,
+        sampleReplies: sampleReplies.filter((s) => s.trim().length > 0),
+        language: initial?.language ?? "en",
+        signature,
+        doNotSay: doNotSay.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      if (result.ok) {
+        toast.success("Brand voice saved");
+      } else {
+        toast.error(result.error ?? "Something went wrong.");
+      }
     });
   }
 
@@ -117,7 +130,9 @@ export function VoiceForm() {
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit">Save brand voice</Button>
+        <Button type="submit" disabled={isPending}>
+          {isPending ? "Saving…" : "Save brand voice"}
+        </Button>
       </div>
     </form>
   );

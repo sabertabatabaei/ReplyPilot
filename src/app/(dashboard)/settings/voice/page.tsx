@@ -1,10 +1,15 @@
 import { VoiceForm } from "@/components/settings/voice-form";
+import { getVoiceProfile } from "@/lib/data/voice";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Brand voice · ReplyPilot",
 };
 
-export default function VoiceSettingsPage() {
+export default async function VoiceSettingsPage() {
+  const profile = await getVoiceProfile();
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -13,7 +18,7 @@ export default function VoiceSettingsPage() {
           Teach ReplyPilot how your brand sounds so every reply feels like you.
         </p>
       </div>
-      <VoiceForm />
+      <VoiceForm initial={profile} />
     </div>
   );
 }

@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Inbox, Mic, Plug } from "lucide-react";
+import { Inbox, Mic, Plug, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/settings/voice", label: "Brand voice", icon: Mic },
   { href: "/settings/channels", label: "Channels", icon: Plug },
+  // Dev-only observability page; NODE_ENV is inlined at build time so this
+  // item disappears entirely from production bundles.
+  ...(process.env.NODE_ENV === "development"
+    ? [{ href: "/dev/logs", label: "Dev logs", icon: ScrollText }]
+    : []),
 ];
 
 export function SidebarNav() {

@@ -1,12 +1,6 @@
-// Deterministic "time ago" formatter relative to a fixed reference date so the
-// demo renders identically on server and client (no hydration mismatch).
-// Once real data arrives this can switch to Date.now().
-
-const REFERENCE_NOW = new Date("2026-07-12T10:00:00Z").getTime();
-
 export function timeAgo(iso: string): string {
   const then = new Date(iso).getTime();
-  const diffMs = Math.max(0, REFERENCE_NOW - then);
+  const diffMs = Math.max(0, Date.now() - then);
   const mins = Math.floor(diffMs / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;

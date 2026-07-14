@@ -113,7 +113,10 @@ export function InboxView({ messages }: { messages: Message[] }) {
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <StatusBadge status={m.status} />
-                <span className="text-xs text-muted-foreground">
+                <span
+                  className="text-xs text-muted-foreground"
+                  suppressHydrationWarning
+                >
                   {timeAgo(m.receivedAt)}
                 </span>
               </div>

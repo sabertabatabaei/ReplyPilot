@@ -8,9 +8,11 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ChannelBadge } from "@/components/inbox/channel-badge";
 import { StatusBadge } from "@/components/inbox/status-badge";
 import { StarRating } from "@/components/inbox/star-rating";
-import { getMessageById } from "@/lib/mock/messages";
+import { getMessageById } from "@/lib/data/messages";
 import { formatDateTime } from "@/lib/format";
 import { CHANNEL_LABELS } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 function initials(name: string): string {
   const clean = name.replace(/^\+|[^\p{L}\p{N} ]/gu, "").trim();
@@ -26,7 +28,7 @@ export default async function MessageDetailPage({
   params: Promise<{ messageId: string }>;
 }) {
   const { messageId } = await params;
-  const message = getMessageById(messageId);
+  const message = await getMessageById(messageId);
 
   if (!message) notFound();
 

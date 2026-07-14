@@ -1,11 +1,15 @@
 import { InboxView } from "@/components/inbox/inbox-view";
-import { mockMessages } from "@/lib/mock/messages";
+import { listMessages } from "@/lib/data/messages";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Inbox · ReplyPilot",
 };
 
-export default function InboxPage() {
+export default async function InboxPage() {
+  const messages = await listMessages();
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
@@ -14,7 +18,7 @@ export default function InboxPage() {
           Every review and message from all your channels in one place.
         </p>
       </div>
-      <InboxView messages={mockMessages} />
+      <InboxView messages={messages} />
     </div>
   );
 }
