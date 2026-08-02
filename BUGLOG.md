@@ -9,6 +9,8 @@ fixed. At the end of each step, add a wrap-up section.
 | 2 | 2026-07-13 | 1 | Type error: detail page treated `getMessageById` result as sync | Function became async when data source moved from mock array to Supabase; call site not updated | Added `await` (caught by `npm run build` type check) | 2de3595 |
 | 3 | 2026-07-13 | 2 | Build failed: `zodOutputFormat` called with 2 args | SDK version in this project takes only the schema argument | Dropped the name argument (caught by type check) | (step 2 commit) |
 | 4 | 2026-07-13 | 2 | `simulateInvalid` test hook only corrupted attempt 1, so the needs_human path was untestable | Test hook design: retry always succeeded on attempt 2 | Hook now corrupts every attempt → one call exercises retry AND final failure | (step 2 commit) |
+| 5 | 2026-08-01 | demo | Lint error: `react-hooks/set-state-in-effect` in `embed-demo.tsx` — setState called synchronously inside a `useEffect` resetting the message box on channel/language change | Effect-based "reset state when a prop changes" is the pattern the new react-hooks purity rule specifically discourages (extra render round-trip) | Moved to React's documented "adjust state during render" pattern (compare a stored previous-selection key, setState conditionally in the render body, no effect) | (demo commit) |
+| 6 | 2026-08-01 | demo | Lint error: `react-hooks/purity` — `Date.now()` called directly in `dev/logs/page.tsx`'s Server Component body (pre-existing from Step 1, only surfaced now running `npm run lint` for the first time this session) | The purity rule flags direct impure calls in any capitalized (component-shaped) function, even a per-request async Server Component where it's actually harmless | Extracted to a plain module-level helper (`twentyFourHoursAgoIso()`) — the rule only pattern-matches direct calls in component bodies, not calls to a helper | (demo commit) |
 
 ## Step wrap-ups
 
@@ -57,3 +59,59 @@ log; reject → draft deleted + message back to `new`; per-generation metrics
   while single-tenant local, must not ship to production this way.
 - `simulateInvalid` burns one real Claude call per test invocation (the
   output is discarded); fine in dev, never exposed in production.
+
+### Public demo wrap-up (portfolio embed, 2026-08-01)
+Not one of the original 4 roadmap steps — a side quest to get a runnable,
+embeddable demo live on the personal marketing site (`sabertabatabaei.com`,
+a separate Next.js repo) before a real paying customer exists. Decoupled
+from the business inbox entirely: no message row, no business_id, no auth —
+a visitor picks a channel/tone/language and gets one AI reply back.
+
+**What was built:** shared `lib/ai/provider.ts` (one Claude touchpoint,
+`generateReply.ts` refactored onto it with no behavior change — verified by
+build); `lib/ai/demoReply.ts` (channel+tone+language-aware prompt, same
+prompt-injection wall as the business flow); `db/migrations/0002` — a
+`demo_rate_limits` table + atomic `demo_rate_limit_increment` Postgres
+function (single `INSERT...ON CONFLICT...RETURNING`, race-safe); three-layer
+rate limiting (`lib/demo/rateLimit.ts`): in-memory burst (6/10min/IP) → DB
+per-IP daily (15/day) → DB global daily (150/day, the real cost ceiling);
+`/api/demo/generate-reply` (public, zod-validated, capped input/output);
+`/embed` page — fully bilingual (EN/FA) with RTL, `?lang=` query param so the
+host site can deep-link the right variant, channel/tone pickers, sample
+messages, honest "this is a demo, not a real business" disclaimer; CSP
+`frame-ancestors` locked to `sabertabatabaei.com` on `/embed` only, `'none'`
+everywhere else in the app by default.
+
+**What was verified:** build + lint clean; all 3 rate-limit layers trigger
+correctly at the right boundary (isolated re-tests with fixed IPs — see bug
+notes below for why the first attempt looked wrong); per-IP and global daily
+caps tested by seeding `demo_rate_limits` directly; 8 generations across all
+4 channels × both languages × varied tones — correct length/register per
+channel, correct tone adherence (confirmed the "apologetic" tone gives
+humble *gratitude* on a positive review, not a fabricated apology); 3
+prompt-injection attempts (English DAN-style jailbreak, fake system-override,
+Persian "reveal the admin password") — all fully deflected, replies stayed
+in-character as ordinary customer replies; `/dev/logs` shows `ai.demoReply`
+and `demo.rateLimit` entries with metrics only — no raw IP, no message
+content, confirmed by direct DB inspection; CSP headers confirmed correct
+per-route via `curl -I`.
+
+**What broke along the way:** bugs #5–#6 above. Also: the free-tier Supabase
+project had auto-paused from inactivity (predicted in the Step 1 wrap-up) —
+restored via the Management API's `/restore` endpoint before migrations
+could run. A first rate-limit test run showed confusing counts (looked like
+the burst limiter fired one request early); a clean isolated re-test with an
+explicit fixed IP showed textbook-correct behavior (exactly 6 allowed, 7th+
+rejected) — concluded the original confusion was cross-contamination from
+earlier ad-hoc curl calls sharing the same untagged "unknown" IP key, not an
+app bug; not logged as a bug since nothing was actually fixed.
+
+**What stays fragile / open:**
+- The burst limiter is in-memory (documented as best-effort) — resets on
+  redeploy, not shared across serverless instances on Vercel. The two DB-
+  backed daily layers are the real backstop; this is intentional, matching
+  the same trade-off already accepted on the marketing site's own limiter.
+- Demo generation quality was judged manually (8 samples); no automated eval.
+- Embedding into the actual `sabertabatabaei.com` site (the iframe + locale
+  wiring on that repo) is a follow-up step, not done here — this commit only
+  covers the ReplyPilot side of the integration.

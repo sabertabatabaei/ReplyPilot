@@ -1,26 +1,20 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { log } from "@/lib/logger";
+import { callStructured } from "@/lib/ai/provider";
 import {
   buildSystemPrompt,
   buildUserMessage,
   MAX_CUSTOMER_CONTENT_CHARS,
 } from "@/lib/ai/prompt";
-import {
-  findBannedPhrases,
-  ReplySchema,
-  type AiReply,
-} from "@/lib/ai/validate";
+import { findBannedPhrases, ReplySchema } from "@/lib/ai/validate";
 import type { BrandVoiceProfile, Message } from "@/lib/types";
 
-// Claude call with structured output + zod validation + one retry.
+// Business-inbox reply generation: one retry, do_not_say hard filter.
 // Guarantees: the returned reply is schema-valid AND passed the do_not_say
 // filter. Anything else throws AiGenerationError → caller sets needs_human.
 
 const DEFAULT_MODEL = "claude-opus-4-8";
 const SIMPLE_MODEL = "claude-haiku-4-5"; // cheaper model for simple messages (per spec)
-const REQUEST_TIMEOUT_MS = 20_000; // stay well under serverless limits
 const MAX_ATTEMPTS = 2; // 1 try + 1 retry
 
 export class AiGenerationError extends Error {
@@ -33,7 +27,10 @@ export class AiGenerationError extends Error {
   }
 }
 
-export interface GenerationResult extends AiReply {
+export interface GenerationResult {
+  reply: string;
+  confidence: number;
+  flags: string[];
   model: string;
   latencyMs: number;
   retried: boolean;
@@ -51,25 +48,11 @@ function pickModel(message: Message): string {
   return sensitive ? DEFAULT_MODEL : SIMPLE_MODEL;
 }
 
-let cachedClient: Anthropic | null = null;
-function getClient(): Anthropic {
-  if (cachedClient) return cachedClient;
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY is not set");
-  }
-  cachedClient = new Anthropic({
-    timeout: REQUEST_TIMEOUT_MS, // ms; SDK aborts the request past this
-    maxRetries: 1, // network/5xx retries handled by the SDK
-  });
-  return cachedClient;
-}
-
 export async function generateReply(
   message: Message,
   voice: BrandVoiceProfile,
   opts: { simulateInvalid?: boolean } = {},
 ): Promise<GenerationResult> {
-  const client = getClient();
   const model = pickModel(message);
   const system = buildSystemPrompt(voice);
   const userMessage = buildUserMessage(message);
@@ -91,65 +74,40 @@ export async function generateReply(
         ? `\n\nYour previous attempt was rejected: ${lastError}. Fix this and answer again.`
         : "";
 
-    let parsed: AiReply | null = null;
-    try {
-      const response = await client.messages.parse({
-        model,
-        max_tokens: 1024,
-        system,
-        messages: [{ role: "user", content: userMessage + retryNote }],
-        output_config: { format: zodOutputFormat(ReplySchema) },
-      });
+    const result = await callStructured({
+      model,
+      system,
+      userMessage: userMessage + retryNote,
+      schema: ReplySchema,
+      maxTokens: 1024,
+    });
 
-      if (response.stop_reason === "refusal") {
-        lastError = "model refused the request";
-        continue;
+    if (!result.ok) {
+      lastError = result.reason;
+      if (lastError.startsWith("API error") || lastError.includes("timeout")) {
+        await log("warn", "ai.generateReply", `attempt ${attempt} failed`, {
+          context: { model, attempt, error: lastError, messageId: message.id },
+        });
       }
-      if (response.stop_reason === "max_tokens") {
-        lastError = "output was truncated (max_tokens)";
-        continue;
-      }
-
-      // Failure injection corrupts every attempt so both the retry AND the
-      // final needs_human path are exercised in one test call.
-      parsed = simulateInvalid ? null : response.parsed_output;
-    } catch (err) {
-      // Timeouts, connection errors, 4xx/5xx that the SDK didn't recover.
-      lastError =
-        err instanceof Anthropic.APIError
-          ? `API error ${err.status ?? "?"}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : String(err);
-      await log("warn", "ai.generateReply", `attempt ${attempt} failed`, {
-        context: { model, attempt, error: lastError, messageId: message.id },
-      });
       continue;
     }
 
-    if (!parsed) {
-      lastError = "output did not match the required JSON schema";
-      continue;
-    }
-
-    // Second validation layer (defense in depth).
-    const check = ReplySchema.safeParse(parsed);
-    if (!check.success) {
-      lastError = `schema validation failed: ${check.error.issues
-        .map((i) => i.message)
-        .join("; ")}`;
+    // Failure injection corrupts every attempt so both the retry AND the
+    // final needs_human path are exercised in one test call.
+    if (simulateInvalid) {
+      lastError = "simulated invalid output (dev test)";
       continue;
     }
 
     // do_not_say filter — a banned phrase is a hard failure, never sent.
-    const banned = findBannedPhrases(check.data.reply, voice.doNotSay);
+    const banned = findBannedPhrases(result.data.reply, voice.doNotSay);
     if (banned.length > 0) {
       lastError = `reply contained banned phrase(s): ${banned.join(", ")} — these must never appear`;
       continue;
     }
 
     return {
-      ...check.data,
+      ...result.data,
       model,
       latencyMs: Date.now() - started,
       retried: attempt > 1,

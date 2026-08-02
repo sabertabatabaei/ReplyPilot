@@ -139,22 +139,62 @@ src/app/
   (dashboard)/inbox/page.tsx, inbox/[messageId]/page.tsx
   (dashboard)/settings/{voice,channels}/page.tsx   (+billing in Step 4)
   (dashboard)/dev/logs/page.tsx
+  (demo)/embed/page.tsx                            (public demo, see below)
   api/health/route.ts
   api/dev/test-error/route.ts                      (dev-only, verifies logging)
   api/ai/generate-reply/route.ts                   (Step 2)
+  api/demo/generate-reply/route.ts                 (public demo, see below)
   api/webhooks/{meta,stripe}/route.ts              (Step 3/4)
   api/channels/google/oauth/route.ts               (Step 3)
   api/cron/poll-google-reviews/route.ts            (Step 3)
+src/components/demo/embed-demo.tsx                 (public demo UI)
 src/lib/
   logger.ts, errors.ts
   supabase/server.ts
-  ai/{prompt,generateReply,validate}.ts            (Step 2)
+  ai/{provider,prompt,generateReply,validate,demoReply}.ts
   channels/{types,mock}.ts  (+google,instagram,whatsapp in Step 3)
   data/messages.ts, data/voice.ts
+  demo/{samples,rateLimit}.ts                      (public demo, see below)
   types.ts, format.ts
 db/migrations/*.sql   db/seed.mjs
 BUGLOG.md   .env.example
 ```
+
+## Public demo (portfolio feature — not one of the 4 roadmap steps)
+Built 2026-08-01, before any real paying customer, so this repo can carry a
+runnable, embeddable demo on the personal marketing site
+(`sabertabatabaei.com`, a separate Next.js repo at
+`~/Claude Code Projects/Website`) rather than a static screenshot. Lives
+entirely at `/embed` + `/api/demo/generate-reply`: no message row, no
+business_id, no auth — a visitor picks a channel/tone/language and gets one
+AI reply. Rules that apply to it specifically:
+- **`lib/ai/provider.ts`** is the one place the app calls Claude — both
+  `generateReply.ts` (business flow) and `demoReply.ts` (public demo) call
+  through it. Keep it thin: one call, no retry policy, no domain validation
+  (those stay in each caller, since do_not_say/output caps differ per use
+  case).
+- **Three-layer rate limiting** (`lib/demo/rateLimit.ts`, cheapest-first):
+  in-memory burst (`DEMO_BURST_LIMIT`, default 6/10min/IP) → Supabase-backed
+  per-IP daily (`DEMO_PER_IP_DAILY_LIMIT`, default 15/day) → Supabase-backed
+  global daily (`DEMO_GLOBAL_DAILY_LIMIT`, default 150/day — the real cost
+  ceiling, protects against distributed/many-visitor abuse regardless of
+  per-IP behavior). The daily counters use one atomic Postgres RPC
+  (`demo_rate_limit_increment`, migration `0002`) — a single
+  `INSERT...ON CONFLICT...RETURNING`, so concurrent requests at the boundary
+  can't race past the limit.
+- `/embed` is fully bilingual (EN/FA + RTL), no next-intl — just a small
+  string dictionary and a `dir` attribute, since it's one page, not a whole
+  site. `?lang=en|fa` sets the initial language so the host page can deep-link
+  the right variant; defaults to Persian (the primary audience).
+- CSP: `/embed` sends `Content-Security-Policy: frame-ancestors 'self'
+  https://sabertabatabaei.com https://www.sabertabatabaei.com` (see
+  `next.config.ts`); every other route defaults to `frame-ancestors 'none'`.
+  Add new embed domains to `EMBED_ALLOWED_ORIGINS` in `next.config.ts`, not
+  by loosening the default.
+- Never let this route touch `messages`/`replies`/any tenant table — it must
+  stay fully decoupled from the business schema.
+- Follow-up (not done in this repo): wiring the actual `<iframe>` into
+  `sabertabatabaei.com`'s `work` page.
 
 ## Steps
 
@@ -205,4 +245,7 @@ STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 TOKEN_ENCRYPTION_KEY   # 32-byte base64, generated locally
 CRON_SECRET            # protects cron routes + full health output
 DEV_LOGS_ENABLED
+DEMO_BURST_LIMIT / DEMO_BURST_WINDOW_MS                    # optional, public demo
+DEMO_PER_IP_DAILY_LIMIT / DEMO_GLOBAL_DAILY_LIMIT           # optional, public demo
+DEMO_MAX_INPUT_CHARS / DEMO_MAX_OUTPUT_CHARS                # optional, public demo
 ```
