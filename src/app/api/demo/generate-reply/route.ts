@@ -8,13 +8,35 @@ import {
 } from "@/lib/ai/demoReply";
 import { checkDemoRateLimit } from "@/lib/demo/rateLimit";
 import { DEMO_CHANNELS, DEMO_LANGUAGES, DEMO_TONES } from "@/lib/demo/samples";
+import { EMBED_ALLOWED_ORIGINS } from "@/lib/demo/allowedOrigins";
 
 // Public, unauthenticated route — this is the whole point of the demo.
-// Protected instead by: input/output caps, and three rate-limit layers
-// (burst, per-IP daily, global daily) in lib/demo/rateLimit.ts.
+// Protected by: an Origin allowlist (below), input/output caps, and three
+// rate-limit layers (burst, per-IP daily, global daily) in
+// lib/demo/rateLimit.ts.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
+
+// CORS blocks cross-site JS from *reading* the response, but a POST with a
+// "simple" content type (e.g. text/plain) skips the preflight entirely and
+// still reaches the server — so another site could silently burn a
+// visitor's rate-limit quota (and real Claude cost) via a hidden fetch, even
+// though it could never read the reply back. The Origin header can't be
+// spoofed by browser JS, so checking it here closes that gap. Non-browser
+// callers (curl, server-to-server) send no Origin at all — those are still
+// bound by the same rate limits, so letting a missing Origin through is a
+// deliberate tradeoff, not a hole.
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  if (EMBED_ALLOWED_ORIGINS.includes(origin)) return true;
+  try {
+    return new URL(origin).host === req.headers.get("host");
+  } catch {
+    return false;
+  }
+}
 
 const BodySchema = z.object({
   channel: z.enum(DEMO_CHANNELS),
@@ -51,6 +73,10 @@ function getClientIp(req: Request): string {
 }
 
 export const POST = withErrorHandler("api.demo.generateReply", async (req) => {
+  if (!isAllowedOrigin(req)) {
+    throw new AppError("forbidden_origin", "Request origin not allowed", 403);
+  }
+
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     throw new AppError(

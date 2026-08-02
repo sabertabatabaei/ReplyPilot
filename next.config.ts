@@ -1,13 +1,13 @@
 import type { NextConfig } from "next";
+import { EMBED_ALLOWED_ORIGINS } from "./src/lib/demo/allowedOrigins";
 
 // Embed domains allowed to frame /embed — the public demo page. Everything
 // else in the app explicitly refuses to be framed (defense in depth; no
 // route here handles anything sensitive today, but this is the right
-// default regardless).
-const EMBED_ALLOWED_ORIGINS = [
-  "https://sabertabatabaei.com",
-  "https://www.sabertabatabaei.com",
-];
+// default regardless). Local-dev entries are low real-world risk:
+// frame-ancestors is checked against the *viewer's* browser context, so an
+// attacker can't leverage "the victim's own localhost" as an origin from
+// the outside.
 
 const nextConfig: NextConfig = {
   async headers() {

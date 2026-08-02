@@ -115,3 +115,26 @@ app bug; not logged as a bug since nothing was actually fixed.
 - Embedding into the actual `sabertabatabaei.com` site (the iframe + locale
   wiring on that repo) is a follow-up step, not done here — this commit only
   covers the ReplyPilot side of the integration.
+
+### Public demo — deployed live + Origin hardening (2026-08-02)
+Deployed to Vercel (`replypilot-omega.vercel.app`) via CLI (`vercel deploy
+--prod`; GitHub auto-connect failed once, worked around by deploying
+directly — connecting the repo for deploy-on-push is a follow-up). Embedded
+live on `sabertabatabaei.com/work` via the iframe wired into the Website
+repo (separate repo, pushed after an explicit divergence check since it's
+production).
+
+**Hardening added:** cross-site requests using a CORS-"simple" content type
+(e.g. `text/plain`) skip preflight entirely and still reach an API route —
+so before this fix, another site could silently fire hidden requests against
+`/api/demo/generate-reply` from a visitor's browser, burning that visitor's
+rate-limit quota and real Claude cost, even though it could never read the
+reply back (CORS only blocks reading, not sending). Added an `Origin`-header
+allowlist check (`lib/demo/allowedOrigins.ts`, shared with the CSP
+`frame-ancestors` list so the two trust boundaries can't drift apart) that
+rejects any request whose `Origin` doesn't match an allowed origin or the
+request's own `Host` — checked before body parsing. Requests with no
+`Origin` header (curl, server-to-server) still pass, since they're bound by
+the same rate limits and blocking them would break legitimate non-browser
+testing for no security gain. Verified locally: no-Origin → 200,
+same-host Origin → 200, allowlisted Origin → 200, arbitrary Origin → 403.
