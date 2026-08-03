@@ -10,11 +10,21 @@
   <img src=".github/assets/landing.png" alt="ReplyPilot landing page" width="800" />
 </p>
 
+<p align="center">
+  <a href="https://replypilot-omega.vercel.app/embed?lang=en"><strong>▶ Try the live demo</strong></a> — no signup, pick a channel and a tone, get a real AI-drafted reply back.
+</p>
+
 ## The idea
 
 A local business connects its channels — Google reviews, Instagram DMs, WhatsApp. Every review and message lands in one unified inbox. Claude drafts a reply in the business's own voice. The owner approves, edits, or (once trust is earned) turns on auto-send. No AI reply ever goes out without validation, and a human is always one click away from taking over.
 
-This repo is a **portfolio build**, not a live SaaS — there's no paying customer yet, so Steps 3–4 (real Google/Meta OAuth, billing) are scaffolded but intentionally not wired to a live account. The whole product runs end-to-end today on a seeded demo dataset. See [Status](#status--roadmap) below.
+This repo is a **portfolio build**, not a live SaaS — there's no paying customer yet, so Steps 3–4 (real Google/Meta OAuth, billing) are scaffolded but intentionally not wired to a live account. The whole product runs end-to-end today on a seeded demo dataset. See [Status](#status--roadmap) below — and try the [public demo](#live-demo) without installing anything.
+
+## Live demo
+
+**[replypilot-omega.vercel.app/embed →](https://replypilot-omega.vercel.app/embed?lang=en)** — also embedded directly on [sabertabatabaei.com/work](https://sabertabatabaei.com/work) via `<iframe>`. Pick a channel and a tone, use a sample message or write your own, and get a real Claude-drafted reply back — bilingual (English/Persian) with full RTL support.
+
+It's a separate, deliberately decoupled route (`/embed` + `/api/demo/generate-reply`): no message row, no business, no auth, nothing written to the product's tables — safe to expose publicly precisely because it can't touch real data. It reuses the same Claude call as the product (`lib/ai/provider.ts`) and the same prompt-injection defenses, behind three layers of rate limiting (burst → per-visitor daily cap → global daily cap) and an `Origin` allowlist, so an unauthenticated public route can't turn into an open-ended cost or abuse vector. See [`AGENTS.md`](./AGENTS.md#public-demo-portfolio-feature--not-one-of-the-4-roadmap-steps) for the full design notes.
 
 ## What's built
 
@@ -99,7 +109,7 @@ npm run dev
 
 Then open `http://localhost:3000/inbox`.
 
-> ⚠️ This repo is not deployed publicly. Since Step 4 (auth) doesn't exist yet, a public deployment would let anyone burn API credits by clicking "Generate" — so there's no live demo link, by design.
+> ⚠️ The dashboard itself (inbox, brand voice, approve/edit/reject) isn't deployed publicly — Step 4 (auth) doesn't exist yet, so a public deployment would let anyone read or mutate the seeded demo business's data. The [live demo](#live-demo) above is a separate, stateless, unauthenticated route built specifically to be safe to expose without that.
 
 ## License
 
