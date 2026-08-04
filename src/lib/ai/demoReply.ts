@@ -33,6 +33,10 @@ const CHANNEL_GUIDANCE: Record<DemoChannel, { en: string; fa: string }> = {
     en: "This is a private WhatsApp reply. Keep it short, direct, and practical, 1-3 sentences.",
     fa: "این پاسخ یک پیام خصوصی واتس‌اپ است. کوتاه، مستقیم و کاربردی، ۱ تا ۳ جمله.",
   },
+  telegram: {
+    en: "This is a private Telegram chat reply. Keep it short and conversational, 1-3 sentences, similar register to WhatsApp.",
+    fa: "این پاسخ یک پیام خصوصی تلگرام است. کوتاه و محاوره‌ای، ۱ تا ۳ جمله، لحنی نزدیک به واتس‌اپ.",
+  },
   email: {
     en: "This is an email reply. Slightly more structured than a chat message — a brief greeting, the answer, a short sign-off. 3-6 sentences.",
     fa: "این پاسخ یک ایمیل است. کمی ساختاریافته‌تر از پیام چت — یک سلام کوتاه، پاسخ، و یک بدرود کوتاه. ۳ تا ۶ جمله.",

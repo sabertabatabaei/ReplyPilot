@@ -11,6 +11,7 @@ fixed. At the end of each step, add a wrap-up section.
 | 4 | 2026-07-13 | 2 | `simulateInvalid` test hook only corrupted attempt 1, so the needs_human path was untestable | Test hook design: retry always succeeded on attempt 2 | Hook now corrupts every attempt → one call exercises retry AND final failure | (step 2 commit) |
 | 5 | 2026-08-01 | demo | Lint error: `react-hooks/set-state-in-effect` in `embed-demo.tsx` — setState called synchronously inside a `useEffect` resetting the message box on channel/language change | Effect-based "reset state when a prop changes" is the pattern the new react-hooks purity rule specifically discourages (extra render round-trip) | Moved to React's documented "adjust state during render" pattern (compare a stored previous-selection key, setState conditionally in the render body, no effect) | (demo commit) |
 | 6 | 2026-08-01 | demo | Lint error: `react-hooks/purity` — `Date.now()` called directly in `dev/logs/page.tsx`'s Server Component body (pre-existing from Step 1, only surfaced now running `npm run lint` for the first time this session) | The purity rule flags direct impure calls in any capitalized (component-shaped) function, even a per-request async Server Component where it's actually harmless | Extracted to a plain module-level helper (`twentyFourHoursAgoIso()`) — the rule only pattern-matches direct calls in component bodies, not calls to a helper | (demo commit) |
+| 7 | 2026-08-03 | demo | Telegram added to the product's real channel set, but the `/embed` public demo's channel picker still only offered Google/Instagram/WhatsApp/Email — caught by the user from a screenshot of the live site, not by any test here | Deliberate initial call to leave the demo's channel list untouched (documented as "intentionally decoupled" from the product) turned out to be the wrong read of what "add Telegram to the platform" meant from the user's side — the demo is the part visitors actually interact with | Added `telegram` to `DEMO_CHANNELS`, `CHANNEL_GUIDANCE` (demoReply.ts), sample messages (samples.ts), and the channel picker icon/label (embed-demo.tsx); redeployed | (demo commit) |
 
 ## Step wrap-ups
 
@@ -139,11 +140,12 @@ updated throughout (schema enum, folder map, Step 1/3/4 descriptions, env
 var list) so the docs don't silently drift from the code.
 
 **Explicitly out of scope here:** no live Telegram adapter — that's Step 3,
-same as Google/Meta, and needs a real bot token to test against. The public
-demo's channel picker (`/embed`) was deliberately left untouched — it's
-documented as intentionally decoupled from the product's real channel set
-(it also has a `email` option that isn't a real product channel at all), so
-this doesn't leave it inconsistent, just independent by design.
+same as Google/Meta, and needs a real bot token to test against.
+
+**Correction (see bug #7):** the public demo's channel picker (`/embed`) was
+initially left untouched on the reasoning that it's documented as decoupled
+from the product's real channel set. That was the wrong call — the demo is
+what visitors actually try, so it needed Telegram too. Fixed same day.
 
 **Verified:** `npm run build` and `npm run lint` clean; migration applied to
 the Supabase project directly (via Management API, same path used for

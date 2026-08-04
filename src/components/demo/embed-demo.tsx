@@ -6,6 +6,7 @@ import {
   Star,
   Camera,
   MessageCircle,
+  Send,
   Mail,
   Sparkles,
   Loader2,
@@ -31,6 +32,7 @@ const CHANNEL_ICON: Record<DemoChannel, typeof Star> = {
   google: Star,
   instagram: Camera,
   whatsapp: MessageCircle,
+  telegram: Send,
   email: Mail,
 };
 
@@ -53,6 +55,7 @@ const STRINGS = {
       google: "Google review",
       instagram: "Instagram DM",
       whatsapp: "WhatsApp",
+      telegram: "Telegram",
       email: "Email",
     },
     tones: { formal: "Formal", friendly: "Friendly", apologetic: "Apologetic" },
@@ -76,6 +79,7 @@ const STRINGS = {
       google: "ریویو گوگل",
       instagram: "دایرکت اینستاگرام",
       whatsapp: "واتس‌اپ",
+      telegram: "تلگرام",
       email: "ایمیل",
     },
     tones: { formal: "رسمی", friendly: "دوستانه", apologetic: "همدلانه" },

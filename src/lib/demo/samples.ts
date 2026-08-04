@@ -3,7 +3,7 @@
 // covering a spread of tone (praise, complaint, plain question) so visitors
 // see the reply style adapt.
 
-export const DEMO_CHANNELS = ["google", "instagram", "whatsapp", "email"] as const;
+export const DEMO_CHANNELS = ["google", "instagram", "whatsapp", "telegram", "email"] as const;
 export type DemoChannel = (typeof DEMO_CHANNELS)[number];
 
 export const DEMO_LANGUAGES = ["en", "fa"] as const;
@@ -121,6 +121,39 @@ export const DEMO_SAMPLES: DemoSample[] = [
     language: "fa",
     authorName: "+98 935 123 4567",
     content: "سلام ببخشید وقت خوبی هست؟ می‌خواستم بپرسم امکان تعویض سایز بعد از خرید هست؟",
+  },
+
+  // --- Telegram ---
+  {
+    id: "telegram-en-1",
+    channel: "telegram",
+    language: "en",
+    authorName: "Alex N.",
+    content:
+      "Hey, is the workshop on Saturday still happening? Your last post didn't say if it's full yet.",
+  },
+  {
+    id: "telegram-en-2",
+    channel: "telegram",
+    language: "en",
+    authorName: "@priya_writes",
+    content:
+      "This is the second time my order's been missing an item at pickup. Not great — can someone actually sort this out?",
+  },
+  {
+    id: "telegram-fa-1",
+    channel: "telegram",
+    language: "fa",
+    authorName: "دانا ک.",
+    content: "سلام، آیا امکانش هست کارت هدیه هم بخرم؟ برای تولد یه دوست می‌خوام.",
+  },
+  {
+    id: "telegram-fa-2",
+    channel: "telegram",
+    language: "fa",
+    authorName: "@yusuf.k",
+    content:
+      "برای سومین بار سفارشم ناقص تحویل داده شد. واقعاً راضی نیستم، لطفاً یه فکری براش بکنید.",
   },
 
   // --- Email ---
