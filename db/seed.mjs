@@ -79,7 +79,7 @@ async function main() {
   if (settingsErr) throw settingsErr;
 
   const accounts = {};
-  for (const channel of ["google", "instagram", "whatsapp"]) {
+  for (const channel of ["google", "instagram", "whatsapp", "telegram"]) {
     const { data, error } = await db
       .from("channel_accounts")
       .upsert(
@@ -97,8 +97,9 @@ async function main() {
     accounts[channel] = data.id;
   }
 
-  // 15 messages: 5 google reviews, 5 instagram DMs, 5 whatsapp — varied
-  // statuses incl. needs_human, ratings incl. an angry 1-star.
+  // 20 messages: 5 each across google reviews, instagram DMs, whatsapp,
+  // telegram — varied statuses incl. needs_human, ratings incl. an angry
+  // 1-star.
   const M = (channel, type, external_id, author_name, content, opts = {}) => ({
     business_id: businessId,
     channel_account_id: accounts[channel],
@@ -160,6 +161,22 @@ async function main() {
     M("whatsapp", "dm", "wa-005", "+33 6 12 34 56 78",
       "Bonjour! Do you have a menu in French, or at least vegetarian options clearly marked? Visiting Paris group of 5 next Tuesday.",
       { receivedAt: hoursAgo(2), status: "new" }),
+
+    M("telegram", "dm", "tg-001", "Dana K.",
+      "Hey! Saw your post about the new espresso blend — do you sell bags of the beans to take home, or is it drink-only?",
+      { receivedAt: hoursAgo(4), status: "new" }),
+    M("telegram", "dm", "tg-002", "@arman_r",
+      "Is it possible to book the back room for a small birthday get-together, around 10 people? Looking at next Saturday evening.",
+      { receivedAt: hoursAgo(19), status: "drafted" }),
+    M("telegram", "dm", "tg-003", "Nora Lindqvist",
+      "Thank you for squeezing us in without a reservation last night, the staff were amazing with our kids 🙏",
+      { receivedAt: hoursAgo(52), status: "sent" }),
+    M("telegram", "dm", "tg-004", "@yusuf.k",
+      "This is the third time my order has been missing an item when I pick it up. Really not happy — can someone actually look into this?",
+      { receivedAt: hoursAgo(6), status: "needs_human" }),
+    M("telegram", "dm", "tg-005", "Chiara B.",
+      "Quick one — are you cash-only or do you take cards too? Coming by this afternoon.",
+      { receivedAt: hoursAgo(1), status: "approved" }),
   ];
 
   const { error: msgErr } = await db

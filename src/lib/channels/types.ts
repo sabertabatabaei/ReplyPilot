@@ -1,8 +1,9 @@
 import type { Channel, MessageType } from "@/lib/types";
 
-// Shared adapter interface — every channel (google, instagram, whatsapp)
-// implements this. New channel = new file. Live adapters arrive in Step 3;
-// until then getAdapter() returns the MockAdapter for every channel.
+// Shared adapter interface — every channel (google, instagram, whatsapp,
+// telegram) implements this. New channel = new file. Live adapters arrive
+// in Step 3; until then getAdapter() returns the MockAdapter for every
+// channel.
 
 /** A message as fetched from a channel, before it's stored. */
 export interface NormalizedMessage {
@@ -50,6 +51,7 @@ export function getChannelMode(channel: Channel): ChannelMode {
     google: process.env.CHANNEL_GOOGLE_MODE,
     instagram: process.env.CHANNEL_INSTAGRAM_MODE,
     whatsapp: process.env.CHANNEL_WHATSAPP_MODE,
+    telegram: process.env.CHANNEL_TELEGRAM_MODE,
   }[channel];
   return raw === "live" ? "live" : "mock"; // mock is the safe default
 }

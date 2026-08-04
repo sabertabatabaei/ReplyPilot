@@ -7,9 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 # ReplyPilot — spec v2 (serious build)
 
 AI reply assistant for local businesses. A business connects its accounts
-(Google reviews, Instagram DMs, WhatsApp); AI drafts on-brand replies; the
-owner approves/edits or turns on auto-send. International market, English UI,
-monthly subscription (Stripe).
+(Google reviews, Instagram DMs, WhatsApp, Telegram); AI drafts on-brand
+replies; the owner approves/edits or turns on auto-send. International
+market, English UI, monthly subscription (Stripe).
 
 Act as a senior full-stack engineer. Work step by step: before each step say
 what you're building and why; at the end of each step run the tests, update
@@ -24,11 +24,12 @@ Next.js 16 (App Router, TS) + Tailwind v4 + shadcn/ui · Supabase
 ## Design constraints (bake these in, don't retrofit)
 
 1. **External approvals take weeks** (Google Business Profile API access,
-   Meta App Review for IG/WhatsApp). Therefore: every channel is an adapter
-   behind the shared interface in `lib/channels/types.ts`
-   (`fetchMessages`, `sendReply`, `verifyWebhook`), plus a `MockAdapter`.
-   Switch per channel with `CHANNEL_<NAME>_MODE=mock|live`. The whole product
-   must work fully in mock mode.
+   Meta App Review for IG/WhatsApp) — **Telegram is the exception**: a bot
+   token from @BotFather, no review, no OAuth, live same-day. Therefore:
+   every channel is an adapter behind the shared interface in
+   `lib/channels/types.ts` (`fetchMessages`, `sendReply`, `verifyWebhook`),
+   plus a `MockAdapter`. Switch per channel with `CHANNEL_<NAME>_MODE=mock|live`.
+   The whole product must work fully in mock mode.
 2. **Vercel limits**: serverless timeout (~10s Hobby / ~60s Pro) → AbortController
    + explicit timeout on every Claude call; heavy work (polling all accounts)
    chunked inside cron. Filesystem is read-only → logs go to DB, never disk.
@@ -43,11 +44,13 @@ Next.js 16 (App Router, TS) + Tailwind v4 + shadcn/ui · Supabase
    off explicitly in the prompt structure; never let it override instructions.
 4. **Channel rules**: Instagram/WhatsApp have a 24h messaging window → check
    `received_at`, block sending after the window with a clear UI message
-   (WhatsApp templates deferred post-MVP). Google reviews have no webhook →
-   cron polling; reviews can be edited/deleted → upsert + soft-delete
-   (`deleted_at`). OAuth tokens expire → store encrypted refresh token,
-   auto-refresh; on refresh failure set account status `disconnected` and
-   surface it in UI.
+   (WhatsApp templates deferred post-MVP). Telegram has no such window and no
+   token to refresh (a bot token doesn't expire) — its webhook is verified
+   via the `X-Telegram-Bot-Api-Secret-Token` header instead of a signature.
+   Google reviews have no webhook → cron polling; reviews can be
+   edited/deleted → upsert + soft-delete (`deleted_at`). OAuth tokens expire
+   → store encrypted refresh token, auto-refresh; on refresh failure set
+   account status `disconnected` and surface it in UI.
 5. **Security & multi-tenancy**:
    - RLS on every table **in the same migration that creates it**.
    - Tokens encrypted with AES-256-GCM (`TOKEN_ENCRYPTION_KEY`, 32-byte
@@ -92,7 +95,7 @@ Next.js 16 (App Router, TS) + Tailwind v4 + shadcn/ui · Supabase
 
 ## Database schema (final)
 
-Enums: `channel('google','instagram','whatsapp')`,
+Enums: `channel('google','instagram','whatsapp','telegram')`,
 `message_type('review','dm')`,
 `message_status('new','drafted','approved','sent','ignored','needs_human')`,
 `channel_account_status('connected','disconnected','error')`,
@@ -152,7 +155,7 @@ src/lib/
   logger.ts, errors.ts
   supabase/server.ts
   ai/{provider,prompt,generateReply,validate,demoReply}.ts
-  channels/{types,mock}.ts  (+google,instagram,whatsapp in Step 3)
+  channels/{types,mock}.ts  (+google,instagram,whatsapp,telegram in Step 3)
   data/messages.ts, data/voice.ts
   demo/{samples,rateLimit}.ts                      (public demo, see below)
   types.ts, format.ts
@@ -199,10 +202,11 @@ AI reply. Rules that apply to it specifically:
 ## Steps
 
 - [x] **Step 1 — Skeleton + logging infra (no AI, all mock).**
-  Migrations for all tables with RLS + seed (demo user/business + 15 messages
-  across 3 channels). logger, withErrorHandler, /api/health, /dev/logs,
-  BUGLOG.md. Unified inbox reads from DB (channel/status filters), message
-  detail, brand-voice form persisted to DB. Channel adapters: types + mock.
+  Migrations for all tables with RLS + seed (demo user/business + 20 messages
+  across 4 channels — Telegram added post-Step-1 via migration `0003`, see
+  BUGLOG). logger, withErrorHandler, /api/health, /dev/logs, BUGLOG.md.
+  Unified inbox reads from DB (channel/status filters), message detail,
+  brand-voice form persisted to DB. Channel adapters: types + mock.
   ✅ Test: `npm run build` clean; health green via curl; throw a deliberate
   error and see it appear in /dev/logs.
 - [x] **Step 2 — AI brain.** `POST /api/ai/generate-reply`: message + voice
@@ -214,15 +218,20 @@ AI reply. Rules that apply to it specifically:
   (model, input chars, latency, confidence, flags) in /dev/logs.
   Timeout 20s + SDK retry for network errors. Prompt-injection wall around
   customer content. Dev-only `simulateInvalid` hook tests retry+needs_human.
-- [ ] **Step 3 — Live channels (Google first, Meta behind flag).** Google
-  adapter live: OAuth + auto-refresh + idempotent cron polling + real send.
-  Meta webhook with signature verify; IG/WA stay `mock` until App Review;
-  test with sample payloads via curl. Enforce 24h messaging window.
-  ✅ Test: real test Google Business Profile; webhooks via curl; revoke a
-  token deliberately → account becomes `disconnected` + log row.
+- [ ] **Step 3 — Live channels (Google + Telegram first, Meta behind flag).**
+  Google adapter live: OAuth + auto-refresh + idempotent cron polling + real
+  send. Telegram adapter live: bot token (no OAuth, no App Review) + webhook
+  verified via `X-Telegram-Bot-Api-Secret-Token` + real send — the cheapest
+  channel to light up, so a natural first pairing with Google. Meta webhook
+  with signature verify; IG/WA stay `mock` until App Review; test with
+  sample payloads via curl. Enforce 24h messaging window (Instagram/WhatsApp
+  only — Telegram has none).
+  ✅ Test: real test Google Business Profile; a real Telegram bot via
+  @BotFather; webhooks via curl; revoke a token deliberately → account
+  becomes `disconnected` + log row.
 - [ ] **Step 4 — Auth, billing, polish.** Supabase Auth (email/password) +
   onboarding (signup → business → voice → channels). Stripe Checkout +
-  webhook; Starter (Google only) / Pro (3 channels + auto-send with
+  webhook; Starter (Google only) / Pro (all 4 channels + auto-send with
   min-rating). Loading/error/empty states. ✅ Test: full new-user scenario;
   RLS with two accounts (no cross-tenant reads); final BUGLOG wrap-up.
 
@@ -238,9 +247,10 @@ AI reply. Rules that apply to it specifically:
 ```
 NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY
 ANTHROPIC_API_KEY
-CHANNEL_GOOGLE_MODE / CHANNEL_INSTAGRAM_MODE / CHANNEL_WHATSAPP_MODE   # mock|live
+CHANNEL_GOOGLE_MODE / CHANNEL_INSTAGRAM_MODE / CHANNEL_WHATSAPP_MODE / CHANNEL_TELEGRAM_MODE   # mock|live
 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
 META_APP_ID / META_APP_SECRET / META_WEBHOOK_VERIFY_TOKEN / WHATSAPP_PHONE_NUMBER_ID
+TELEGRAM_BOT_TOKEN / TELEGRAM_WEBHOOK_SECRET
 STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET / NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 TOKEN_ENCRYPTION_KEY   # 32-byte base64, generated locally
 CRON_SECRET            # protects cron routes + full health output

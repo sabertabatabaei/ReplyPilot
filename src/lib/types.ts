@@ -2,7 +2,7 @@
 // These mirror the future Supabase schema so Step 2 can swap mock data -> DB
 // with minimal changes. See db plan in CLAUDE.md.
 
-export type Channel = "google" | "instagram" | "whatsapp";
+export type Channel = "google" | "instagram" | "whatsapp" | "telegram";
 
 export type MessageType = "review" | "dm";
 
@@ -39,7 +39,7 @@ export interface BrandVoiceProfile {
   doNotSay: string[];
 }
 
-export const CHANNELS: Channel[] = ["google", "instagram", "whatsapp"];
+export const CHANNELS: Channel[] = ["google", "instagram", "whatsapp", "telegram"];
 
 export const STATUSES: MessageStatus[] = [
   "new",
@@ -54,6 +54,7 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   google: "Google",
   instagram: "Instagram",
   whatsapp: "WhatsApp",
+  telegram: "Telegram",
 };
 
 export const STATUS_LABELS: Record<MessageStatus, string> = {

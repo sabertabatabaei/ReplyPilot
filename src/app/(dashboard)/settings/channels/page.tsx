@@ -17,7 +17,7 @@ export default function ChannelsSettingsPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {CHANNELS.map((c) => (
           <Card key={c}>
             <CardContent className="flex flex-col items-start gap-3 py-6">
@@ -34,7 +34,7 @@ export default function ChannelsSettingsPage() {
         <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
           <Plug className="size-7 text-muted-foreground" aria-hidden />
           <p className="text-sm text-muted-foreground">
-            Live connections (Google, Instagram, WhatsApp) arrive in Step 3.
+            Live connections (Google, Instagram, WhatsApp, Telegram) arrive in Step 3.
           </p>
         </CardContent>
       </Card>

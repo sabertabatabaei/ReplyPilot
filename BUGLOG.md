@@ -116,6 +116,41 @@ app bug; not logged as a bug since nothing was actually fixed.
   wiring on that repo) is a follow-up step, not done here — this commit only
   covers the ReplyPilot side of the integration.
 
+### Add Telegram as a fourth channel (2026-08-03)
+Product decision, confirmed by the user: extend the channel set from
+Google/Instagram/WhatsApp to include Telegram, since it's arguably more
+relevant than WhatsApp for the target market and is technically the
+cheapest of the four to eventually take live (bot token via @BotFather, no
+OAuth, no App Review, no 24h messaging window).
+
+**What changed:** migration `0003_add_telegram_channel.sql` (`alter type
+channel add value 'telegram'` — run standalone, per Postgres's requirement
+that a new enum value can't be used in the same transaction that adds it);
+`Channel` type/`CHANNELS`/`CHANNEL_LABELS` in `lib/types.ts`; `ChannelBadge`
+gets a `Send` icon (sky-blue) — same "generic lucide icon, not a brand logo"
+pattern already used for Google (`Star`) and WhatsApp (`MessageCircle`)
+since lucide dropped brand icons (see bug #1); `MockAdapter` and
+`getChannelMode` extended; seed script now creates a `telegram` channel
+account + 5 sample DMs (20 messages total across 4 channels, up from 15/3);
+`settings/channels` grid now 4-wide; `.env.example` +
+`CHANNEL_TELEGRAM_MODE` / `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET`
+(placeholders, Step 3 not implemented yet); `AGENTS.md` and `README.md`
+updated throughout (schema enum, folder map, Step 1/3/4 descriptions, env
+var list) so the docs don't silently drift from the code.
+
+**Explicitly out of scope here:** no live Telegram adapter — that's Step 3,
+same as Google/Meta, and needs a real bot token to test against. The public
+demo's channel picker (`/embed`) was deliberately left untouched — it's
+documented as intentionally decoupled from the product's real channel set
+(it also has a `email` option that isn't a real product channel at all), so
+this doesn't leave it inconsistent, just independent by design.
+
+**Verified:** `npm run build` and `npm run lint` clean; migration applied to
+the Supabase project directly (via Management API, same path used for
+migration `0002`); `npm run db:seed` re-run — 4 channel accounts, 20
+messages upserted; inbox/channel-filter and settings/channels pages checked
+against the new channel in the dev server.
+
 ### Public demo — deployed live + Origin hardening (2026-08-02)
 Deployed to Vercel (`replypilot-omega.vercel.app`) via CLI (`vercel deploy
 --prod`; GitHub auto-connect failed once, worked around by deploying

@@ -42,6 +42,7 @@ const mockAdapters: Record<Channel, ChannelAdapter> = {
   google: createMockAdapter("google"),
   instagram: createMockAdapter("instagram"),
   whatsapp: createMockAdapter("whatsapp"),
+  telegram: createMockAdapter("telegram"),
 };
 
 export function getAdapter(channel: Channel): ChannelAdapter {
