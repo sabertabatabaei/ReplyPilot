@@ -147,6 +147,7 @@ src/app/
   api/dev/test-error/route.ts                      (dev-only, verifies logging)
   api/ai/generate-reply/route.ts                   (Step 2)
   api/demo/generate-reply/route.ts                 (public demo, see below)
+  api/cron/keep-alive/route.ts                     (daily Supabase wake-up + outage detector)
   api/webhooks/{meta,stripe}/route.ts              (Step 3/4)
   api/channels/google/oauth/route.ts               (Step 3)
   api/cron/poll-google-reviews/route.ts            (Step 3)
@@ -160,7 +161,7 @@ src/lib/
   demo/{samples,rateLimit}.ts                      (public demo, see below)
   types.ts, format.ts
 db/migrations/*.sql   db/seed.mjs
-BUGLOG.md   .env.example
+BUGLOG.md   .env.example   vercel.json (cron schedule)
 ```
 
 ## Public demo (portfolio feature — not one of the 4 roadmap steps)
@@ -185,6 +186,19 @@ AI reply. Rules that apply to it specifically:
   (`demo_rate_limit_increment`, migration `0002`) — a single
   `INSERT...ON CONFLICT...RETURNING`, so concurrent requests at the boundary
   can't race past the limit.
+- **Degraded mode (fail open, never silent).** Supabase's free tier pauses an
+  idle project, which once took the demo down with 500s (BUGLOG #8). When the
+  DB-backed layers are unreachable the demo now falls back to much tighter
+  in-memory ceilings (`DEMO_DEGRADED_BURST_LIMIT` 2/IP,
+  `DEMO_DEGRADED_GLOBAL_LIMIT` 30/hour/instance) instead of erroring. This
+  trade is only acceptable because it is loud: the signal goes to
+  **`console.error`, never `log()`** — `log()` persists to `error_logs` in the
+  same database that just failed, so it would drop exactly the event that
+  matters. Console output reaches Vercel's runtime logs regardless of
+  NODE_ENV. `GET /api/cron/keep-alive` (daily via `vercel.json`, authorized by
+  `Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends automatically)
+  is the active half: it keeps the project awake and answers **503 on a failed
+  ping on purpose**, so a bad run shows up red in Vercel's cron dashboard.
 - `/embed` is fully bilingual (EN/FA + RTL), no next-intl — just a small
   string dictionary and a `dir` attribute, since it's one page, not a whole
   site. `?lang=en|fa` sets the initial language so the host page can deep-link

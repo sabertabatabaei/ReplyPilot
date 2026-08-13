@@ -89,12 +89,26 @@ export const POST = withErrorHandler("api.demo.generateReply", async (req) => {
   const ip = getClientIp(req);
 
   const rateLimit = await checkDemoRateLimit(ip);
+
+  // Degraded = the DB-backed rate-limit layers were unreachable and the
+  // tightened in-memory ceilings took over. checkDemoRateLimit already wrote
+  // the durable console signal (log() can't — it persists to the same DB);
+  // this attempt is best-effort, for the case where only the RPC is broken
+  // but the DB itself is reachable enough to record it.
+  if (rateLimit.degraded) {
+    await log("warn", "demo.rateLimit", "degraded: DB-backed limits unavailable", {
+      persist: true,
+      stage: "demo",
+      context: { channel, language },
+    });
+  }
+
   if (!rateLimit.ok) {
     const reason = rateLimit.reason ?? "burst";
     await log("warn", "demo.rateLimit", `rejected: ${reason}`, {
       persist: true,
       stage: "demo",
-      context: { reason, channel, tone, language },
+      context: { reason, channel, tone, language, degraded: rateLimit.degraded ?? false },
     });
     return Response.json(
       {

@@ -11,6 +11,7 @@ fixed. At the end of each step, add a wrap-up section.
 | 4 | 2026-07-13 | 2 | `simulateInvalid` test hook only corrupted attempt 1, so the needs_human path was untestable | Test hook design: retry always succeeded on attempt 2 | Hook now corrupts every attempt → one call exercises retry AND final failure | (step 2 commit) |
 | 5 | 2026-08-01 | demo | Lint error: `react-hooks/set-state-in-effect` in `embed-demo.tsx` — setState called synchronously inside a `useEffect` resetting the message box on channel/language change | Effect-based "reset state when a prop changes" is the pattern the new react-hooks purity rule specifically discourages (extra render round-trip) | Moved to React's documented "adjust state during render" pattern (compare a stored previous-selection key, setState conditionally in the render body, no effect) | (demo commit) |
 | 6 | 2026-08-01 | demo | Lint error: `react-hooks/purity` — `Date.now()` called directly in `dev/logs/page.tsx`'s Server Component body (pre-existing from Step 1, only surfaced now running `npm run lint` for the first time this session) | The purity rule flags direct impure calls in any capitalized (component-shaped) function, even a per-request async Server Component where it's actually harmless | Extracted to a plain module-level helper (`twentyFourHoursAgoIso()`) — the rule only pattern-matches direct calls in component bodies, not calls to a helper | (demo commit) |
+| 8 | 2026-08-12 | demo | Live demo returned 500 on every "Generate" — reported by the user from the real site, not caught by any monitoring | Supabase free tier auto-paused the project after ~a week idle (predicted in the Step 1 wrap-up). The demo's rate-limit counters live in that DB, and `checkDaily` **threw** on failure, so an unreachable DB became an unhandled 500. Worse, it was invisible: `log()` persists to `error_logs` in the same paused DB, and only console-logs when `NODE_ENV !== production` — so on Vercel the outage produced *zero* signal | Restored the project, then removed the whole failure class: (a) rate limiting now **fails open** onto tightened in-memory ceilings instead of throwing; (b) the degraded signal goes to `console.error` (reaches Vercel runtime logs, survives a DB outage) rather than `log()`; (c) new `GET /api/cron/keep-alive`, run daily by Vercel Cron, keeps the project awake and returns **503 on a failed ping on purpose** so a bad run shows red in the cron dashboard | (this commit) |
 | 7 | 2026-08-03 | demo | Telegram added to the product's real channel set, but the `/embed` public demo's channel picker still only offered Google/Instagram/WhatsApp/Email — caught by the user from a screenshot of the live site, not by any test here | Deliberate initial call to leave the demo's channel list untouched (documented as "intentionally decoupled" from the product) turned out to be the wrong read of what "add Telegram to the platform" meant from the user's side — the demo is the part visitors actually interact with | Added `telegram` to `DEMO_CHANNELS`, `CHANNEL_GUIDANCE` (demoReply.ts), sample messages (samples.ts), and the channel picker icon/label (embed-demo.tsx); redeployed | (demo commit) |
 
 ## Step wrap-ups
@@ -116,6 +117,43 @@ app bug; not logged as a bug since nothing was actually fixed.
 - Embedding into the actual `sabertabatabaei.com` site (the iframe + locale
   wiring on that repo) is a follow-up step, not done here — this commit only
   covers the ReplyPilot side of the integration.
+
+### Outage hardening — fail open, but loudly (2026-08-12)
+Follow-up to bug #8. The user's question drove the design: *"if it keeps
+working from memory, isn't there a risk we never find out it went down?"* —
+i.e. silent degradation. Both halves of the fix exist to answer that.
+
+**Passive detector.** `checkDemoRateLimit` no longer throws when Supabase is
+unreachable; it returns `{ok, degraded}` and the caller keeps serving. The
+alarm is `console.error`, deliberately **not** `log()` — `log()` writes to
+`error_logs` in the very database that just failed, and additionally only
+console-logs outside production, so it is structurally incapable of reporting
+this class of outage. Console output reaches Vercel's runtime logs regardless.
+
+**Active detector.** `GET /api/cron/keep-alive` (daily via `vercel.json`,
+`Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends automatically)
+does a head-count query: enough traffic to stop the free tier pausing, and it
+returns **503 on failure by design** so the run goes red in Vercel's cron
+dashboard instead of passing quietly. Hobby plan allows one run/day, which is
+ample — Supabase pauses after ~a week, not a day.
+
+**The cost of failing open, stated plainly:** while degraded, the durable
+global spend ceiling is gone. So degraded mode enforces much tighter
+in-memory ceilings — 2/IP (vs 6) and a new per-instance 30/hour global cap
+that does not exist in normal operation. Bounded, not unbounded.
+
+**Verified by simulating the real outage** (pointed `NEXT_PUBLIC_SUPABASE_URL`
+at a dead host, `.env.local` backed up and restored afterwards): demo returned
+a real 200 reply instead of a 500; `[DEGRADED] … Cause: TypeError: fetch
+failed` appeared in the log; the 3rd request from one IP was correctly
+rejected 429 while the 1st and 2nd passed; cron returned 503 with a console
+line. Then restored config and re-confirmed healthy: cron 200, demo 200, zero
+DEGRADED lines. Cron auth checked three ways — no header 401, wrong secret
+401, correct secret 200.
+
+**Still open:** the in-memory ceilings are per serverless instance, so a
+degraded window across many instances could exceed 30/hour in aggregate. Given
+a degraded window should now be rare and short, accepted rather than solved.
 
 ### Add Telegram as a fourth channel (2026-08-03)
 Product decision, confirmed by the user: extend the channel set from
